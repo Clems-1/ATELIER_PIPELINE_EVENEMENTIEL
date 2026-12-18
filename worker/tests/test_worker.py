@@ -45,6 +45,12 @@ def test_compute_stats():
     }
 
 
+def test_compute_stats_empty_file():
+    assert worker.compute_stats(b"") == {
+        "lines": 0, "words": 0, "bytes": 0, "sha256": hashlib.sha256(b"").hexdigest(),
+    }
+
+
 def test_compute_stats_binary_does_not_crash():
     stats = worker.compute_stats(bytes(range(256)))
     assert stats["bytes"] == 256

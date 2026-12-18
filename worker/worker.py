@@ -24,8 +24,9 @@ SECRETS_DIR = os.environ.get("SECRETS_DIR", "/run/secrets")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s worker %(levelname)s %(message)s")
 log = logging.getLogger("worker")
 
-# TODO(worker): déclarer les métriques du contrat : Counters `jobs_processed_total`
-#   et `jobs_failed_total`, Histogram `job_processing_seconds`.
+JOBS_PROCESSED = Counter("jobs_processed_total", "Jobs traités avec succès (item DONE écrit)")
+JOBS_FAILED = Counter("jobs_failed_total", "Tentatives en échec (item FAILED, ou message renvoyé vers retry/DLQ)")
+PROCESSING_SECONDS = Histogram("job_processing_seconds", "Durée de traitement d'un message SQS, en secondes")
 
 
 class PermanentError(Exception):
@@ -66,11 +67,14 @@ def aws(service, kind="client"):
 
 def compute_stats(data):
     """Calcule les statistiques du contrat pour le contenu `data` (bytes)."""
-    # TODO(worker): renvoyer {"lines", "words", "bytes", "sha256"} :
-    #   lines = nombre de lignes (str.splitlines), words = nombre de mots (str.split),
-    #   bytes = taille en octets, sha256 = empreinte hexadécimale (hashlib).
-    #   Décoder en UTF-8 avec errors="replace" pour ne jamais planter sur un binaire.
-    return {}
+    # errors="replace" : un fichier binaire ou mal encodé ne fait jamais planter le worker
+    text = data.decode("utf-8", errors="replace")
+    return {
+        "lines": len(text.splitlines()),
+        "words": len(text.split()),
+        "bytes": len(data),  # taille réelle du fichier, pas du texte décodé
+        "sha256": hashlib.sha256(data).hexdigest(),  # calculée sur les octets bruts : preuve d'intégrité
+    }
 
 
 def process(body, s3, table):
