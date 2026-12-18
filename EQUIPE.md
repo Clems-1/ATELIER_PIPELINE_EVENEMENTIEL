@@ -22,7 +22,7 @@
 
 | Login GitHub | Rôle(s) | Prénom Nom |
 |---|---|---|
-| @LOGIN_INFRA | Plateforme | <nom prénom> |
+| @Clems-1 | Plateforme | Clément SALLIOT |
 
 ### Rôle 4 — CI & Ops
 
