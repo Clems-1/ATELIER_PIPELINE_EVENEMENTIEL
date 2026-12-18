@@ -8,6 +8,17 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
-  # TODO(ops): ajouter les jobs `api` (api:8000, chemin /metrics) et `worker` (worker:9100).
-  #   Astuce : dns_sd_configs (type A) découvre aussi les replicas d'un `--scale`.
-  #   Doc : https://prometheus.io/docs/prometheus/latest/configuration/configuration/#dns_sd_config
+  # API Flask : /metrics sur le port 8000. dns_sd (type A) découvre aussi les replicas d'un --scale.
+  - job_name: api
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: ["api"]
+        type: A
+        port: 8000
+
+  # Worker : serveur de métriques prometheus_client sur le port 9100
+  - job_name: worker
+    dns_sd_configs:
+      - names: ["worker"]
+        type: A
+        port: 9100
