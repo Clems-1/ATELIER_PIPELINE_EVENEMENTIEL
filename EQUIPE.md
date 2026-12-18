@@ -10,7 +10,7 @@
 
 | Login GitHub | Rôle(s) | Prénom Nom |
 |---|---|---|
-| @LOGIN_API | API | <nom prénom> |
+| @malik-mb | API | Malik Mobarek |
 
 ### Rôle 2 — Worker
 
