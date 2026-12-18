@@ -93,3 +93,39 @@ def test_sigterm_stops_loop():
     worker.running = True
     worker.stop(15, None)
     assert worker.running is False
+
+
+def test_done_increments_processed_metric(aws_env):
+    s3, sqs, url, table = aws_env
+    s3.put_object(Bucket="uploads", Key="j3/b.txt", Body=b"x")
+    before = worker.JOBS_PROCESSED._value.get()
+    msg = send_and_receive(sqs, url, json.dumps({"job_id": "j3", "bucket": "uploads", "key": "j3/b.txt"}))
+    worker.handle(msg, sqs, url, s3, table)
+    assert worker.JOBS_PROCESSED._value.get() == before + 1
+
+
+def test_missing_object_deletes_message_and_counts_failure(aws_env):
+    s3, sqs, url, table = aws_env
+    before = worker.JOBS_FAILED._value.get()
+    msg = send_and_receive(sqs, url, json.dumps({"job_id": "j4", "bucket": "uploads", "key": "j4/absent.txt"}))
+    worker.handle(msg, sqs, url, s3, table)
+    assert worker.JOBS_FAILED._value.get() == before + 1
+    assert table.get_item(Key={"job_id": "j4"})["Item"]["filename"] == "absent.txt"
+    attrs = sqs.get_queue_attributes(QueueUrl=url, AttributeNames=["All"])["Attributes"]
+    assert attrs["ApproximateNumberOfMessages"] == "0"
+    assert attrs["ApproximateNumberOfMessagesNotVisible"] == "0"
+
+
+def test_message_without_job_id_is_retried(aws_env):
+    s3, sqs, url, table = aws_env
+    msg = send_and_receive(sqs, url, json.dumps({"key": "x"}))
+    worker.handle(msg, sqs, url, s3, table)  # KeyError absorbée : retry puis DLQ
+    assert sqs.receive_message(QueueUrl=url)["Messages"]
+
+
+def test_submitted_at_is_kept_in_done_item(aws_env):
+    s3, sqs, url, table = aws_env
+    s3.put_object(Bucket="uploads", Key="j5/c.txt", Body=b"c")
+    body = {"job_id": "j5", "bucket": "uploads", "key": "j5/c.txt", "submitted_at": "2026-01-01T00:00:00Z"}
+    worker.handle(send_and_receive(sqs, url, json.dumps(body)), sqs, url, s3, table)
+    assert table.get_item(Key={"job_id": "j5"})["Item"]["submitted_at"] == "2026-01-01T00:00:00Z"
