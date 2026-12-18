@@ -10,7 +10,7 @@
 /api/                    @malik-mb
 
 # Rôle 2 — Worker
-/worker/                 @LOGIN_WORKER
+/worker/                 @AshuxMiri
 
 # Rôle 3 — Plateforme
 /infra/                  @Clems-1
