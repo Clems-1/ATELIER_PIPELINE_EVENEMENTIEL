@@ -16,7 +16,7 @@
 
 | Login GitHub | Rôle(s) | Prénom Nom |
 |---|---|---|
-| @LOGIN_WORKER | Worker | <nom prénom> |
+| @AshuxMiri | Worker | Ashkan Miri |
 
 ### Rôle 3 — Plateforme
 
