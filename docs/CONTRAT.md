@@ -5,7 +5,7 @@
 > (template `📜 Contrat d'interface`). Toute modification ultérieure passe par une PR relue
 > par les rôles concernés.
 >
-> Validé par : API ☑ · Worker ☐ · Plateforme ☐ · CI & Ops ☐
+> Validé par : API ☑ · Worker ☐ · Plateforme ☑ · CI & Ops ☐
 
 ## Ressources AWS (Floci)
 
@@ -19,7 +19,7 @@
 | Table DynamoDB | `results`, clé de partition `job_id` (type S), facturation `PAY_PER_REQUEST` |
 | Clé S3 d'un fichier | `<job_id>/<filename>` |
 
-`job_id` est un UUID v4 généré par l'API. `filename` est le nom du fichier nettoyé par `secure_filename`.
+`job_id` est un UUID v4 généré par l'API. `filename` est le nom du fichier nettoyé par `secure_filename`, ou `fichier` si le nom obtenu est vide.
 
 ## Message SQS (JSON, publié par l'API)
 
@@ -56,9 +56,9 @@ Le worker remplace l'item entier (`put_item`) : il doit donc réécrire `filenam
 
 | Route | Requête | Réponses |
 |---|---|---|
-| `POST /upload` | multipart, champ `file`, 10 Mo maximum | `202 {"job_id": "…"}` · `400 {"error": "…"}` si le fichier manque · `413` si trop gros |
+| `POST /upload` | multipart, champ `file`, 10 MiB maximum | `202 {"job_id": "…"}` · `400 {"error": "…"}` si le fichier manque · `413` si trop gros |
 | `GET /status/<job_id>` | aucune | `200` avec l'item DynamoDB en JSON · `404 {"error": "…"}` si le job est inconnu |
-| `GET /healthz` | aucune | `200 {"status": "ok", "version": "…"}` · `503 {"status": "error", "version": "…"}` si Floci ou le bucket est injoignable |
+| `GET /healthz` | aucune | `200 {"status": "ok", "version": "…"}` · `503 {"status": "error"}` si Floci ou le bucket est injoignable |
 | `GET /metrics` | aucune | `200`, format texte Prometheus |
 
 ## Gestion des erreurs du worker
