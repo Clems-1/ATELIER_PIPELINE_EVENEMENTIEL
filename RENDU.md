@@ -62,19 +62,19 @@
 
 > …
 
-## 4. Rôle CI & Ops — @…
+## 4. Rôle CI & Ops — @SitbonS
 
 **Q1.** Pourquoi scanner l'image **avant** de la pousser sur GHCR, et pas après ?
 
-> …
+> Le scan est un **contrôle avant livraison** : une image avec une CVE critique corrigeable ne doit jamais être disponible dans le registre, où Swarm, un coéquipier ou un `docker pull` pourraient la récupérer. Scanner après le push, c'est publier d'abord et constater ensuite. Dans `ci.yml`, l'image est construite une seule fois (artefact), scannée, testée en e2e, et c'est **ce même tarball** qui est poussé : ce qui part sur GHCR est exactement ce qui a été validé.
 
 **Q2.** Pourquoi la protection de `main` exige-t-elle le job `ci-ok` plutôt que directement `e2e` ? (Indice : que vaut un job *sauté* pour GitHub ?)
 
-> …
+> Pour GitHub, un check **sauté** (`skipped`) compte comme réussi. Si on exigeait directement `e2e`, une PR où il est sauté parce qu'un job amont (`build`, `scan`…) a échoué pourrait être mergée. `ci-ok` tourne toujours (`if: always()`), lit le résultat de tous les jobs et échoue dès qu'un job requis n'est pas `success` (seul `push` a le droit d'être sauté, sur les PR). Il gère aussi les PR équipe/doc, où lint et tests sont volontairement sautés. Et c'est un seul nom stable à déclarer dans la protection, même si on ajoute des jobs plus tard.
 
 **Q3.** Pourquoi Prometheus utilise-t-il `tasks.api` en Swarm et pas `api` ?
 
-> …
+> En Swarm, le nom `api` résout la **VIP** du service : une IP virtuelle qui répartit les connexions entre les replicas. Prometheus ne verrait qu'une cible et scraperait un replica différent à chaque fois, ce qui mélange les compteurs. `tasks.api` est un enregistrement DNS qui renvoie **l'IP de chaque tâche** : avec `dns_sd_configs`, Prometheus crée une cible par replica (label `instance`), ce qui permet de voir que les deux workers se partagent la charge.
 
 **Q4.** Collez une capture (ou la requête PromQL) du panel Grafana le plus utile pendant `./scripts/load.sh`, et expliquez ce qu'il montre.
 
