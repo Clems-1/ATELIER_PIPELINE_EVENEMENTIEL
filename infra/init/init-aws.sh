@@ -14,20 +14,81 @@ TABLE_NAME="${TABLE_NAME:-results}"
 export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_PAGER=""
 
 echo "==> Attente de Floci sur ${AWS_ENDPOINT_URL}"
+floci_ready=false
 for _ in $(seq 1 30); do
-  aws s3api list-buckets >/dev/null 2>&1 && break
+  if aws s3api list-buckets >/dev/null 2>&1; then
+    floci_ready=true
+    break
+  fi
   sleep 2
 done
 
-# TODO(infra): créer le bucket S3 s'il n'existe pas (head-bucket || create-bucket).
+if [ "$floci_ready" != true ]; then
+  echo "ERREUR : Floci est inaccessible après 60 secondes (${AWS_ENDPOINT_URL})." >&2
+  exit 1
+fi
 
-# TODO(infra): créer la DLQ, récupérer son ARN, puis créer la queue principale et lui
-#   appliquer une RedrivePolicy {deadLetterTargetArn, maxReceiveCount: 3}.
-#   create-queue n'est idempotent qu'avec des attributs identiques : appliquez les
-#   attributs avec set-queue-attributes.
-#   Doc : https://docs.aws.amazon.com/cli/latest/reference/sqs/set-queue-attributes.html
+echo "==> Vérification du bucket ${BUCKET_NAME}"
+if ! aws s3api head-bucket --bucket "$BUCKET_NAME" >/dev/null 2>&1; then
+  echo "==> Création du bucket ${BUCKET_NAME}"
+  aws s3api create-bucket --bucket "$BUCKET_NAME" >/dev/null
+fi
 
-# TODO(infra): créer la table DynamoDB (clé de partition job_id de type S,
-#   PAY_PER_REQUEST) si describe-table échoue, puis attendre qu'elle soit active.
+queue_url() {
+  aws sqs get-queue-url --queue-name "$1" --query QueueUrl --output text
+}
+
+ensure_queue() {
+  local name=$1 url
+  if ! url=$(queue_url "$name" 2>/dev/null); then
+    echo "==> Création de la queue ${name}" >&2
+    aws sqs create-queue --queue-name "$name" >/dev/null
+    url=$(queue_url "$name")
+  fi
+  printf '%s\n' "$url"
+}
+
+echo "==> Vérification de la DLQ ${DLQ_NAME}"
+DLQ_URL=$(ensure_queue "$DLQ_NAME")
+DLQ_ARN=$(aws sqs get-queue-attributes \
+  --queue-url "$DLQ_URL" \
+  --attribute-names QueueArn \
+  --query 'Attributes.QueueArn' \
+  --output text)
+
+echo "==> Vérification de la queue ${QUEUE_NAME}"
+QUEUE_URL=$(ensure_queue "$QUEUE_NAME")
+REDRIVE_POLICY=$(printf '{"deadLetterTargetArn":"%s","maxReceiveCount":"3"}' "$DLQ_ARN")
+aws sqs set-queue-attributes \
+  --queue-url "$QUEUE_URL" \
+  --attributes "RedrivePolicy=$REDRIVE_POLICY"
+
+echo "==> Vérification de la table ${TABLE_NAME}"
+if ! aws dynamodb describe-table --table-name "$TABLE_NAME" >/dev/null 2>&1; then
+  echo "==> Création de la table ${TABLE_NAME}"
+  aws dynamodb create-table \
+    --table-name "$TABLE_NAME" \
+    --attribute-definitions AttributeName=job_id,AttributeType=S \
+    --key-schema AttributeName=job_id,KeyType=HASH \
+    --billing-mode PAY_PER_REQUEST \
+    >/dev/null
+fi
+
+TABLE_STATUS=""
+for _ in $(seq 1 30); do
+  TABLE_STATUS=$(aws dynamodb describe-table \
+    --table-name "$TABLE_NAME" \
+    --query 'Table.TableStatus' \
+    --output text)
+  if [ "$TABLE_STATUS" = ACTIVE ]; then
+    break
+  fi
+  sleep 2
+done
+
+if [ "$TABLE_STATUS" != ACTIVE ]; then
+  echo "ERREUR : la table ${TABLE_NAME} n'est pas ACTIVE (état : ${TABLE_STATUS})." >&2
+  exit 1
+fi
 
 echo "==> Init terminée"
